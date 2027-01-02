@@ -46,7 +46,7 @@ export function useFeedPlayback({ scrollRootRef, getMuted, onActiveChange, onMut
       // element would sit paused forever waiting for an event that never
       // comes again.
       const attempt = playAttemptsRef.current.get(key) || 0;
-      if (attempt < 4) {
+      if (attempt < 6) {
         playAttemptsRef.current.set(key, attempt + 1);
         window.setTimeout(() => {
           if (activeIdRef.current !== key || !el.isConnected) return;
@@ -103,17 +103,15 @@ export function useFeedPlayback({ scrollRootRef, getMuted, onActiveChange, onMut
     videosRef.current.forEach((el, key) => {
       if (key !== nextId) {
         safePause(el);
+      } else {
+        // The next video keeps its src and preload so it stays buffered —
+        // only pause inactive elements, never strip their source.
+        const savedSrc = el.dataset.feedSrc || el.getAttribute('src');
+        if (savedSrc && el.getAttribute('src') !== savedSrc) {
+          el.setAttribute('src', savedSrc);
+          el.load();
+        }
       }
-      const shouldLoad = key === nextId;
-      const savedSrc = el.dataset.feedSrc || el.getAttribute('src');
-      if (shouldLoad && savedSrc && el.getAttribute('src') !== savedSrc) {
-        el.setAttribute('src', savedSrc);
-        el.load();
-      } else if (!shouldLoad && el.hasAttribute('src')) {
-        el.removeAttribute('src');
-        el.load();
-      }
-      el.preload = 'none';
     });
     retryPendingRef.current.delete(prevId);
     playAttemptsRef.current.clear();
@@ -159,12 +157,6 @@ export function useFeedPlayback({ scrollRootRef, getMuted, onActiveChange, onMut
     videosRef.current.set(key, el);
     const initialSrc = el.getAttribute('src');
     if (initialSrc) el.dataset.feedSrc = initialSrc;
-    const shouldLoad = key === activeIdRef.current;
-    el.preload = 'none';
-    if (!shouldLoad && el.hasAttribute('src')) {
-      el.removeAttribute('src');
-      el.load();
-    }
     applyMuted(el, Boolean(getMutedRef.current?.()));
     const fn = () => {
       if (activeIdRef.current !== key) safePause(el);
@@ -182,6 +174,9 @@ export function useFeedPlayback({ scrollRootRef, getMuted, onActiveChange, onMut
     const retryFn = () => {
       if (activeIdRef.current !== key || !retryPendingRef.current.has(key)) return;
       retryPendingRef.current.delete(key);
+      // A fresh canplay/loadeddata means new data arrived — restart the
+      // attempt budget so slow connections keep retrying instead of giving up.
+      playAttemptsRef.current.delete(key);
       playElement(key);
     };
     playGuardRef.current.set(key, { fn, muteFn, retryFn });
