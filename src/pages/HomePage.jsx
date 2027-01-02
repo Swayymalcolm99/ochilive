@@ -29,7 +29,9 @@ import { getRoomInfo } from '../config/rooms';
 import UserLink from '../components/UserLink';
 import AdCard from '../components/AdCard';
 import NetworkAdSlot from '../components/NetworkAdSlot';
+import AdsterraSlot from '../components/AdsterraSlot';
 import { isNetworkAdEnabled } from '../config/adsense';
+import { isAdsterraEnabled } from '../config/adsterra';
 import { getServingAds } from '../api/adApi';
 import { FEED_AD_INTERVAL } from '../config/ads';
 import { SHOW_LIVE_TAB } from '../config/features';
@@ -375,7 +377,10 @@ const FeedVideo = memo(function FeedVideo({ videoId, src, poster, registerVideo,
         const attempt = retryCount.current + 1;
         retryCount.current = attempt;
         setLoadState('loading');
-        retryTimer.current = window.setTimeout(() => onRetry?.(videoIdRef.current), 500 * attempt);
+        // Re-attempt playback without touching the download: el.load() would
+        // restart a slow-but-progressing fetch from byte 0 and could keep a
+        // heavy video from ever finishing on a weak connection.
+        retryTimer.current = window.setTimeout(() => onReadyPlayback?.(), 500 * attempt);
         return;
       }
       setLoadState('error');
@@ -1931,7 +1936,7 @@ function HomePage() {
                   <FeedVideoErrorBoundary key={video.id} poster={getPosterImage(video)}>
                     <FeedVideo
                       videoId={video.id}
-                      src={getCloudinaryVideoUrl(video.mediaUrl || video.optimizedMediaUrl || video.thumbnailUrl)}
+                      src={getCloudinaryVideoUrl(video.optimizedMediaUrl || video.mediaUrl || video.thumbnailUrl)}
                       poster={getPosterImage(video)}
                       registerVideo={playback.registerVideo}
                       progressBarRefs={progressBarRefs}
@@ -2103,6 +2108,10 @@ function HomePage() {
                 ) : isNetworkAdEnabled('feed') ? (
                   <div className="feed-post flex items-center justify-center bg-black p-4 sm:p-8" style={{ aspectRatio: '4 / 5' }}>
                     <NetworkAdSlot placement="feed" className="h-full w-full" />
+                  </div>
+                ) : isAdsterraEnabled('feed') ? (
+                  <div className="feed-post flex items-center justify-center bg-black p-4 sm:p-8" style={{ aspectRatio: '4 / 5' }}>
+                    <AdsterraSlot placement="feed" className="h-full w-full" />
                   </div>
                 ) : (
                   <div className="feed-post bg-black p-2 sm:p-4" style={{ aspectRatio: '4 / 5' }}>
